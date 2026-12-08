@@ -22,30 +22,31 @@ int main() {
 
     connect(sock, (struct sockaddr *)&server, sizeof(server));
 
-    printf("Enter number of vertices: ");
+    printf("Enter number of routers: ");
     scanf("%d", &V);
 
-    printf("Enter number of edges: ");
+    printf("Enter number of links: ");
     scanf("%d", &E);
 
-    pos = sprintf(message, "%d %d ", V, E);
+    pos += sprintf(message + pos, "%d %d ", V, E);
 
-    printf("Enter each edge as: source destination weight\n");
+    printf("Enter links (source destination cost):\n");
 
     for (int i = 0; i < E; i++) {
         scanf("%d %d %d", &u, &v, &w);
         pos += sprintf(message + pos, "%d %d %d ", u, v, w);
     }
 
-    printf("Enter source vertex: ");
+    printf("Enter source router: ");
     scanf("%d", &source);
 
     pos += sprintf(message + pos, "%d", source);
 
     send(sock, message, strlen(message) + 1, 0);
 
-    printf("Graph sent to receiver.\n");
+    printf("\nNetwork details sent to receiver.\n");
 
     close(sock);
+
     return 0;
 }

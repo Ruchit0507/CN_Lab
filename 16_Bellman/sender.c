@@ -44,7 +44,7 @@ int main() {
 
     send(sock, message, strlen(message) + 1, 0);
 
-    printf("Graph sent to receiver.\n");
+    printf("\nGraph sent to receiver.\n");
 
     close(sock);
     return 0;

@@ -1,154 +1,176 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <limits.h>
+#include <stdlib.h>
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
 
-#define MAXV 50
-#define MAXE 500
-#define INF LLONG_MAX
-
-struct Edge {
-    int u, v, w;
-};
+#define MAXV 20
+#define INF 999999
 
 int main() {
-    int server_fd, client_fd;
+    int serverSocket, clientSocket;
     struct sockaddr_in server, client;
-    socklen_t len = sizeof(client);
 
     char message[4096];
-    int V, E, source;
-    struct Edge edges[MAXE];
-    long long dist[MAXV];
-    int visited[MAXV] = {0};
-    int weightValid = 1;
+    char *token;
 
-    server_fd = socket(AF_INET, SOCK_STREAM, 0);
+    int V, E, source;
+    int graph[MAXV][MAXV];
+    int visited[MAXV];
+    int dist[MAXV];
+    int parent[MAXV];
+
+    serverSocket = socket(AF_INET, SOCK_STREAM, 0);
 
     server.sin_family = AF_INET;
     server.sin_port = htons(8080);
     server.sin_addr.s_addr = INADDR_ANY;
 
-    bind(server_fd, (struct sockaddr *)&server, sizeof(server));
-    listen(server_fd, 1);
+    bind(serverSocket, (struct sockaddr *)&server, sizeof(server));
+    listen(serverSocket, 5);
 
     printf("Waiting for sender...\n");
-    client_fd = accept(server_fd, (struct sockaddr *)&client, &len);
 
-    int n = recv(client_fd, message, sizeof(message) - 1, 0);
+    socklen_t len = sizeof(client);
+    clientSocket = accept(serverSocket, (struct sockaddr *)&client, &len);
 
-    if (n <= 0) {
-        close(client_fd);
-        close(server_fd);
+    recv(clientSocket, message, sizeof(message), 0);
+
+    token = strtok(message, " ");
+    V = atoi(token);
+
+    token = strtok(NULL, " ");
+    E = atoi(token);
+
+    if (V <= 0 || V > MAXV || E < 0) {
+        printf("Invalid graph input.\n");
+        close(clientSocket);
+        close(serverSocket);
         return 0;
     }
 
-    message[n] = '\0';
-
-    char *token = strtok(message, " ");
-    if (token == NULL) return 0;
-    sscanf(token, "%d", &V);
-
-    token = strtok(NULL, " ");
-    if (token == NULL) return 0;
-    sscanf(token, "%d", &E);
-
-    if (V < 1 || V > MAXV || E < 0 || E > MAXE) {
-        printf("Invalid graph size.\n");
-        close(client_fd);
-        close(server_fd);
-        return 0;
+    for (int i = 0; i < V; i++) {
+        for (int j = 0; j < V; j++) {
+            if (i == j)
+                graph[i][j] = 0;
+            else
+                graph[i][j] = INF;
+        }
     }
 
     for (int i = 0; i < E; i++) {
         token = strtok(NULL, " ");
-        if (token == NULL) return 0;
-        sscanf(token, "%d", &edges[i].u);
+        int u = atoi(token);
 
         token = strtok(NULL, " ");
-        if (token == NULL) return 0;
-        sscanf(token, "%d", &edges[i].v);
+        int v = atoi(token);
 
         token = strtok(NULL, " ");
-        if (token == NULL) return 0;
-        sscanf(token, "%d", &edges[i].w);
+        int w = atoi(token);
 
-        if (edges[i].u < 0 || edges[i].u >= V ||
-            edges[i].v < 0 || edges[i].v >= V) {
-            printf("Invalid edge vertex.\n");
-            close(client_fd);
-            close(server_fd);
+        if (u < 0 || u >= V || v < 0 || v >= V || w < 0) {
+            printf("Invalid link input.\n");
+            close(clientSocket);
+            close(serverSocket);
             return 0;
         }
 
-        if (edges[i].w < 0) {
-            weightValid = 0;
-        }
+        graph[u][v] = w;
+        graph[v][u] = w;
     }
 
     token = strtok(NULL, " ");
-    if (token == NULL) return 0;
-    sscanf(token, "%d", &source);
+    source = atoi(token);
 
     if (source < 0 || source >= V) {
-        printf("Invalid source vertex.\n");
-        close(client_fd);
-        close(server_fd);
-        return 0;
-    }
-
-    if (!weightValid) {
-        printf("Dijkstra cannot be used with negative edge weights.\n");
-        close(client_fd);
-        close(server_fd);
+        printf("Invalid source router.\n");
+        close(clientSocket);
+        close(serverSocket);
         return 0;
     }
 
     for (int i = 0; i < V; i++) {
         dist[i] = INF;
+        visited[i] = 0;
+        parent[i] = -1;
     }
+
     dist[source] = 0;
 
-    for (int count = 0; count < V; count++) {
-        int u = -1;
+    
+printf("\nLINK STATE ROUTING - DIJKSTRA ALGORITHM\n");
 
-        for (int i = 0; i < V; i++) {
-            if (!visited[i] && dist[i] != INF &&
-                (u == -1 || dist[i] < dist[u])) {
-                u = i;
-            }
-        }
+for (int count = 1; count <= V; count++) {
 
-        if (u == -1) break;
-
-        visited[u] = 1;
-
-        for (int j = 0; j < E; j++) {
-            if (edges[j].u == u) {
-                int v = edges[j].v;
-                int w = edges[j].w;
-
-                if (!visited[v] && dist[u] + w < dist[v]) {
-                    dist[v] = dist[u] + w;
-                }
-            }
-        }
-    }
-
-    printf("\n===== DIJKSTRA =====\n");
+    int min = INF;
+    int u = -1;
 
     for (int i = 0; i < V; i++) {
-        if (dist[i] == INF) {
-            printf("Distance to %d: INF (unreachable)\n", i);
-        } else {
-            printf("Distance to %d: %lld\n", i, dist[i]);
+        if (visited[i] == 0 && dist[i] < min) {
+            min = dist[i];
+            u = i;
         }
     }
 
-    close(client_fd);
-    close(server_fd);
+    if (u == -1)
+        break;
+
+    visited[u] = 1;
+
+    for (int v = 0; v < V; v++) {
+        if (visited[v] == 0 && graph[u][v] != INF &&
+            dist[u] + graph[u][v] < dist[v]) {
+
+            dist[v] = dist[u] + graph[u][v];
+            parent[v] = u;
+        }
+    }
+
+    printf("\nITERATION %d\n", count);
+    printf("Selected Router: %d\n", u);
+
+    printf("--------------------------------------\n");
+    printf("Router\tDistance\tPredecessor\n");
+
+    for (int i = 0; i < V; i++) {
+
+        printf("%d\t", i);
+
+        if (dist[i] == INF)
+            printf("INF\t\t");
+        else
+            printf("%d\t\t", dist[i]);
+
+        if (parent[i] == -1)
+            printf("-\n");
+        else
+            printf("%d\n", parent[i]);
+    }
+
+    printf("--------------------------------------\n");
+}
+
+printf("\nFINAL ROUTING TABLE\n");
+printf("Router\tDistance\tPredecessor\n");
+
+for (int i = 0; i < V; i++) {
+    printf("%d\t", i);
+
+    if (dist[i] == INF)
+        printf("INF\t\t");
+    else
+        printf("%d\t\t", dist[i]);
+
+    if (parent[i] == -1)
+        printf("-\n");
+    else
+        printf("%d\n", parent[i]);
+}
+
+    close(clientSocket);
+    close(serverSocket);
+
     return 0;
 }
